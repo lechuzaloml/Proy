@@ -106,6 +106,15 @@ class PopupEventoForm(forms.ModelForm):
             "anfitrion_foto_url": "Foto del anfitrión (URL HTTPS)",
         }
 
+    @staticmethod
+    def _calcular_vence_en(fecha_evento):
+        if not fecha_evento:
+            return None
+        event_date = timezone.localtime(fecha_evento).date()
+        expiry_date = event_date + timedelta(days=DIAS_GRACIA)
+        expiry = datetime.combine(expiry_date, time.max)
+        return timezone.make_aware(expiry, timezone.get_current_timezone())
+
     def __init__(self, *args, workspace, **kwargs):
         self.workspace = workspace
         super().__init__(*args, **kwargs)
@@ -127,6 +136,14 @@ class PopupEventoForm(forms.ModelForm):
                 if isinstance(item, dict)
             ),
         )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if "fecha_evento" in cleaned_data:
+            self.instance.vence_en = self._calcular_vence_en(
+                cleaned_data["fecha_evento"]
+            )
+        return cleaned_data
 
     def clean_horarios_texto(self):
         values = [
@@ -172,13 +189,7 @@ class PopupEventoForm(forms.ModelForm):
         popup.workspace = self.workspace
         popup.horarios = self.cleaned_data["horarios_texto"]
         popup.puntos = self.cleaned_data["puntos_texto"]
-        if popup.fecha_evento:
-            event_date = timezone.localtime(popup.fecha_evento).date()
-            expiry_date = event_date + timedelta(days=DIAS_GRACIA)
-            expiry = datetime.combine(expiry_date, time.max)
-            popup.vence_en = timezone.make_aware(
-                expiry, timezone.get_current_timezone()
-            )
+        popup.vence_en = self._calcular_vence_en(popup.fecha_evento)
         if commit:
             popup.save()
         return popup

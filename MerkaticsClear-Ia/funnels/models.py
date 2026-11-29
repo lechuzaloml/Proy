@@ -251,11 +251,11 @@ class Popup(models.Model):
                         "La fecha no puede ser anterior a hoy."
                     )
                 if self.vence_en < self.fecha_evento:
-                    errors["vence_en"] = (
+                    errors["fecha_evento"] = (
                         "El vencimiento no puede ser anterior al evento."
                     )
                 if self.vence_en - timezone.now() >= timedelta(days=400):
-                    errors["vence_en"] = (
+                    errors["fecha_evento"] = (
                         "El vencimiento debe estar a menos de 400 días."
                     )
             if not self.cuestionario_id:

@@ -180,6 +180,47 @@ class EventViewsTests(TestCase):
         self.assertEqual(popup.estado, Popup.Estado.PENDIENTE)
         self.assertEqual(popup.titulo, "Cambio publicado")
 
+    def test_review_updates_expiry_before_model_validation(self):
+        self.login(self.owner)
+        event_date = timezone.localtime(timezone.now() + timedelta(days=10))
+
+        response = self.client.post(
+            reverse("mi_evento", args=[self.workspace.uid]),
+            self.valid_event_form(
+                fecha_evento=event_date.strftime("%Y-%m-%dT%H:%M"),
+            ),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("mi_evento", args=[self.workspace.uid]),
+        )
+        self.popup.refresh_from_db()
+        self.assertEqual(self.popup.estado, Popup.Estado.PENDIENTE)
+        self.assertEqual(
+            timezone.localtime(self.popup.vence_en).date(),
+            timezone.localtime(self.popup.fecha_evento).date() + timedelta(days=1),
+        )
+
+    def test_review_rejects_event_beyond_expiry_limit_on_event_date_field(self):
+        self.login(self.owner)
+        event_date = timezone.localtime(timezone.now() + timedelta(days=401))
+
+        response = self.client.post(
+            reverse("mi_evento", args=[self.workspace.uid]),
+            self.valid_event_form(
+                fecha_evento=event_date.strftime("%Y-%m-%dT%H:%M"),
+            ),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        errors = response.context["form"].errors
+        self.assertIn("fecha_evento", errors)
+        self.assertIn(
+            "El vencimiento debe estar a menos de 400 días.",
+            errors["fecha_evento"],
+        )
+
     def test_saved_draft_remains_visible_and_reopenable_after_navigation(self):
         self.popup.delete()
         self.login(self.owner)
