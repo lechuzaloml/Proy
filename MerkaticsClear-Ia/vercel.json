@@ -11,6 +11,10 @@
     {
       "path": "/cron/limpiar-temporales/",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/cron/procesar-eventos-salida/",
+      "schedule": "* * * * *"
     }
   ]
 }

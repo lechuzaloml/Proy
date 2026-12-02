@@ -1,0 +1,47 @@
+{% extends "users/base_private.html" %}
+
+{% load static %}
+
+{% block extra_head %}<link rel="stylesheet" href="{% static 'integrations/integrations.css' %}">{% endblock %}
+{% block title %}{% if integration %}Editar integración{% else %}Nueva integración{% endif %} · merkatics-ClearIa{% endblock %}
+{% block page_title %}{% if integration %}Editar integración{% else %}Nueva integración{% endif %}{% endblock %}
+{% block page_help %}Configura un webhook saliente firmado para el CRM que tú administras.{% endblock %}
+
+{% block content %}
+  {% if secret_once %}
+    <section class="private-card admin-card integration-secret-once" role="alert">
+      <h2>Guarda el secreto ahora</h2>
+      <p>Este secreto solo se muestra esta vez. Cópialo en el receptor de confianza; no volverá a aparecer.</p>
+      <code>{{ secret_once }}</code>
+    </section>
+  {% endif %}
+
+  <section class="private-card admin-card private-form-card integration-form-card">
+    {% if form.non_field_errors %}
+      <div class="private-message private-message-error" role="alert">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post" class="private-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="private-form-field{% if field.errors %} has-error{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% if field.name == "eventos_habilitados" %}
+            <div class="integration-event-options">
+              {% for checkbox in field %}
+                <label>{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+              {% endfor %}
+            </div>
+          {% else %}
+            {{ field }}
+          {% endif %}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+      {% if not secret_once %}
+        <button class="private-button" type="submit">Guardar integración</button>
+      {% endif %}
+      <a class="private-button-secondary" href="{% url 'integraciones' workspace.uid %}">Volver a Integraciones</a>
+    </form>
+  </section>
+{% endblock %}

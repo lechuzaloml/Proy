@@ -35,6 +35,7 @@ from funnels.services import (
     despublicar_cuestionario as despublicar_cuestionario_servicio,
     publicar_cuestionario as publicar_cuestionario_servicio,
 )
+from integrations.services import registrar_eventos_contacto
 from subscriptions.planes import (
     ETIQUETA_PRECIO_PRUEBA,
     VALORES_PROVISIONALES,
@@ -1080,7 +1081,7 @@ def _questionnaire_flow(
                 origen=source[:80],
                 ultima_actividad=now,
             )
-            Diagnostico.objects.para(workspace).create(
+            diagnosis = Diagnostico.objects.para(workspace).create(
                 contacto=contact,
                 cuestionario=questionnaire,
                 version=version,
@@ -1094,6 +1095,16 @@ def _questionnaire_flow(
                     for dimension in profile
                 },
                 resultado=result,
+            )
+            registrar_eventos_contacto(
+                workspace=workspace,
+                contact=contact,
+                diagnosis=diagnosis,
+                event_types=(
+                    "contacto.creado",
+                    "diagnostico.completado",
+                ),
+                created_at=now,
             )
     except IntegrityError:
         contact = (

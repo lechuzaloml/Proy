@@ -1,5 +1,7 @@
 from .settings import *
 
+INTEGRATIONS_ENCRYPTION_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

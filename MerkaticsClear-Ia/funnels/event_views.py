@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from contacts.models import Contacto, Diagnostico
 from contacts.services import permitir_envio
+from integrations.services import registrar_eventos_contacto
 from funnels.constants import (
     ORIGEN_EVENTO,
     TEXTO_AVISO_PRIVACIDAD,
@@ -306,7 +307,7 @@ def cuestionario_evento(request, slug):
                         origen=ORIGEN_EVENTO,
                         ultima_actividad=timezone.now(),
                     )
-                    Diagnostico.objects.para(popup.workspace).create(
+                    diagnosis = Diagnostico.objects.para(popup.workspace).create(
                         contacto=contact,
                         cuestionario=popup.cuestionario,
                         version=version.numero,
@@ -320,6 +321,16 @@ def cuestionario_evento(request, slug):
                             for dimension in profile
                         },
                         resultado=result["resultado"],
+                    )
+                    registrar_eventos_contacto(
+                        workspace=popup.workspace,
+                        contact=contact,
+                        diagnosis=diagnosis,
+                        event_types=(
+                            "contacto.creado",
+                            "diagnostico.completado",
+                        ),
+                        created_at=diagnosis.creado,
                     )
             except IntegrityError:
                 contact = Contacto.objects.para(popup.workspace).filter(

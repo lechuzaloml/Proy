@@ -11,6 +11,8 @@ from contacts.models import Contacto, Diagnostico
 from funnels.event_services import ErrorPopup
 from funnels.models import Cuestionario, Popup, VersionCuestionario
 from funnels.tests.support import questionnaire_config, posted_answers
+from integrations.models import EventoSaliente
+from integrations.tests.support import create_integration
 from users.models import AdminPlataforma, Usuario
 from workspaces.models import Membresia, Workspace
 
@@ -586,6 +588,48 @@ class EventViewsTests(TestCase):
             url,
         )
         self.assertEqual(Client().get(confirmation_url).status_code, 404)
+
+    def test_event_diagnostic_and_outbox_rows_commit_together(self):
+        integration = create_integration(self.workspace)
+        with patch("integrations.services.entregar_evento"):
+            with self.captureOnCommitCallbacks(execute=True):
+                registration = self.client.post(
+                    reverse("registrar_evento", args=[self.workspace.slug]),
+                    {
+                        "nombre": "María",
+                        "apellido": "López",
+                        "correo": "maria@example.com",
+                        "telefono": "+52 55 1234 5678",
+                        "horario": "9:30 a. m.",
+                        "consentimiento": "on",
+                    },
+                )
+                self.assertEqual(registration.status_code, 303)
+                self.assertEqual(
+                    EventoSaliente.objects.para(self.workspace).count(),
+                    0,
+                )
+                response = self.client.post(
+                    reverse("cuestionario_evento", args=[self.workspace.slug]),
+                    {"respuestas": json.dumps(posted_answers())},
+                )
+
+        self.assertEqual(response.status_code, 303)
+        contact = Contacto.objects.para(self.workspace).get()
+        diagnosis = Diagnostico.objects.para(self.workspace).get(contacto=contact)
+        outbox = list(EventoSaliente.objects.para(self.workspace).order_by("tipo"))
+        self.assertEqual(
+            [event.tipo for event in outbox],
+            ["contacto.creado", "diagnostico.completado"],
+        )
+        self.assertEqual(
+            outbox[0].integracion_id,
+            integration.pk,
+        )
+        self.assertEqual(
+            outbox[1].payload["diagnostico"]["uid"],
+            str(diagnosis.uid),
+        )
 
     def test_event_registration_requires_consent_and_no_session_redirects_to_event(self):
         registration_url = reverse("registro_evento", args=[self.workspace.slug])

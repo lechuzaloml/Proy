@@ -1,9 +1,10 @@
-from django.urls import path
+from django.urls import include, path
 
 from contacts import views as contact_views
 from core import views as core_views
 from funnels import event_views
 from funnels import views as funnel_views
+from integrations import views as integration_views
 from users import views as user_views
 from workspaces import views as workspace_views
 from subscriptions import views as subscription_views
@@ -16,6 +17,12 @@ urlpatterns = [
         core_views.limpiar_temporales_cron,
         name="limpiar_temporales_cron",
     ),
+    path(
+        "cron/procesar-eventos-salida/",
+        integration_views.procesar_eventos_cron,
+        name="procesar_eventos_salida_cron",
+    ),
+    path("", include("integrations.urls")),
     path("diagnostico/", funnel_views.diagnostico_inicial, name="diagnostico_inicial"),
     path("planes/", subscription_views.planes, name="planes"),
     path("suscripcion/", subscription_views.suscripcion, name="suscripcion"),

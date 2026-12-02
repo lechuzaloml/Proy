@@ -1,0 +1,102 @@
+{% extends "users/base_private.html" %}
+
+{% load static %}
+
+{% block extra_head %}<link rel="stylesheet" href="{% static 'integrations/integrations.css' %}">{% endblock %}
+{% block title %}Integraciones · merkatics-ClearIa{% endblock %}
+{% block page_title %}Integraciones{% endblock %}
+{% block page_help %}Envía eventos firmados a los sistemas que administra tu empresa.{% endblock %}
+
+{% block content %}
+  <p class="integration-warning" role="note">Al activar una integración, los datos de tus contactos se envían al destino que configures. Eres responsable de su tratamiento.</p>
+
+  {% if secret_once %}
+    <section class="private-card admin-card integration-secret-once" role="alert">
+      <h2>Guarda el secreto ahora · {{ secret_once.nombre }}</h2>
+      <p>Este secreto solo se muestra esta vez. Cópialo en el receptor de confianza; no volverá a aparecer.</p>
+      <code>{{ secret_once.valor }}</code>
+    </section>
+  {% endif %}
+
+  <section class="private-card admin-card">
+    <div class="integration-heading">
+      <h2>Webhooks configurados</h2>
+      {% if puede_crear %}
+        <a class="private-button" href="{% url 'integracion_crear' workspace.uid %}">Crear integración</a>
+      {% else %}
+        <p class="private-empty">Máximo {{ limite_integraciones }} integraciones por empresa.</p>
+      {% endif %}
+    </div>
+    {% if integraciones %}
+      <div class="integration-list">
+        {% for integration in integraciones %}
+          <article class="integration-card">
+            <div>
+              <h3>{{ integration.nombre }}</h3>
+              <p class="integration-destination">{{ integration.url_destino }}</p>
+              <p>Estado: {% if integration.activa %}Activa{% else %}Inactiva{% endif %}</p>
+              <p>Eventos: {{ integration.eventos_habilitados|join:", " }}</p>
+            </div>
+            <div class="integration-actions">
+              <a class="private-button-secondary" href="{% url 'integracion_editar' workspace.uid integration.uid %}">Editar</a>
+              <form method="post" action="{% url 'integracion_estado' workspace.uid integration.uid %}">
+                {% csrf_token %}
+                <button class="private-button-secondary" type="submit">{% if integration.activa %}Desactivar{% else %}Activar{% endif %}</button>
+              </form>
+              <form method="post" action="{% url 'integracion_secreto' workspace.uid integration.uid %}">
+                {% csrf_token %}
+                <button class="private-button-secondary" type="submit">Regenerar secreto</button>
+              </form>
+              <form method="post" action="{% url 'integracion_prueba' workspace.uid integration.uid %}">
+                {% csrf_token %}
+                <button class="private-button-secondary" type="submit">Enviar evento de prueba</button>
+              </form>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="private-empty">Todavía no hay integraciones configuradas.</p>
+    {% endif %}
+  </section>
+
+  <section class="private-card admin-card integration-deliveries">
+    <h2>Registro de envíos</h2>
+    <div class="private-table-wrap admin-table-scroll">
+      <table class="private-table">
+        <thead>
+          <tr><th>Fecha</th><th>Integración</th><th>Evento</th><th>Estado</th><th>HTTP</th><th>Intentos</th><th>Acción</th></tr>
+        </thead>
+        <tbody>
+          {% for event in page_obj %}
+            <tr>
+              <td>{{ event.creado|date:"Y-m-d H:i" }}</td>
+              <td>{{ event.integracion.nombre }}</td>
+              <td>{{ event.tipo }}</td>
+              <td>{{ event.get_estado_display }}{% if event.ultimo_error %}<small class="integration-error">{{ event.ultimo_error }}</small>{% endif %}</td>
+              <td>{{ event.ultimo_codigo_http|default:"—" }}</td>
+              <td>{{ event.intentos }}</td>
+              <td>
+                {% if event.estado == "fallido" %}
+                  <form method="post" action="{% url 'integracion_reintentar_evento' workspace.uid event.integracion.uid event.uid %}">
+                    {% csrf_token %}
+                    <button class="private-button-secondary" type="submit">Reintentar</button>
+                  </form>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7">Todavía no hay envíos registrados.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+      <nav class="integration-pagination" aria-label="Paginación del registro de envíos">
+        {% if page_obj.has_previous %}<a href="?pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a href="?pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

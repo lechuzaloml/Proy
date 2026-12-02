@@ -23,6 +23,14 @@ Desde `Merkatics2Django`:
    `STRIPE_PRICE_ID_AVANZADO` son opcionales; sin ellos, los tres planes usan
    el único precio de prueba configurado en `STRIPE_PRICE_ID`. No guardes
    secretos en el repositorio.
+   Genera también `INTEGRATIONS_ENCRYPTION_KEY` y guárdala solo en `.env`:
+
+   ```powershell
+   py -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+   Conserva una copia segura y estable de esta clave: sin ella no se pueden
+   descifrar los secretos cifrados de las integraciones existentes.
 3. Aplica las migraciones a la base configurada:
 
    ```powershell
@@ -91,10 +99,54 @@ Desde `Merkatics2Django`:
 - `/w/<workspace_uid>/mi-evento/`: configuración y vista previa del popup de
   la empresa; propietarios y administradores pueden guardar borrador o enviar
   el evento a revisión.
+- `/w/<workspace_uid>/integraciones/`: webhooks salientes para propietarios y
+  administradores; configura destinos HTTPS, mapeos de segmento, secretos y
+  consulta entregas.
 - `/plataforma/`: consola de empresas para administradores de plataforma.
 - `/e/<slug>/`: página de evento; registra el consentimiento y las respuestas
   en el workspace del evento.
 - `/cron/limpiar-temporales/`: limpieza GET protegida por `CRON_SECRET`.
+- `/cron/procesar-eventos-salida/`: procesamiento por lotes de webhooks,
+  protegido por `CRON_SECRET`.
+
+## Integración CRM y WhatsApp
+
+Clear-IA emite webhooks firmados y guarda los eventos en una outbox; no llama a
+un CRM real ni a APIs de WhatsApp. Merkatics debe implementar el receptor, la
+creación/actualización en el CRM y la acción de WhatsApp Business según
+`accion_sugerida`. Los eventos reales solo se crean después de un envío con
+consentimiento, y nunca incluyen respuestas del cuestionario. La vista previa
+y las demostraciones no generan eventos.
+
+Consulta [`docs/integracion-crm-whatsapp.md`](docs/integracion-crm-whatsapp.md)
+para el contrato JSON v1.0, verificación HMAC, idempotencia, reintentos y las
+definiciones que faltan de Merkatics. El secreto de cada integración se muestra
+una sola vez y se almacena cifrado con `INTEGRATIONS_ENCRYPTION_KEY`.
+
+Para probar localmente, configura el secreto temporal del receptor y arráncalo:
+
+```powershell
+$env:CLEARIA_WEBHOOK_SECRET = "<secreto mostrado una sola vez>"
+py scripts\receptor_demo.py
+```
+
+En `DEBUG=True`, configura una integración a `http://localhost:8765/`. En
+producción se aceptan únicamente destinos HTTPS con direcciones IP públicas.
+Al guardar la URL se resuelven y fijan las direcciones públicas aprobadas; las
+entregas reutilizan esas IP para evitar DNS rebinding y no hacen una consulta
+DNS en el flujo del prospecto.
+El cron llama cada minuto a `/cron/procesar-eventos-salida/`; para
+procesar un lote manualmente:
+
+```powershell
+py manage.py procesar_eventos_salida --limite 50
+```
+
+Las entregas tienen un timeout breve y una política de máximo cinco intentos
+totales (inicial más cuatro reintentos). Los fallos no eliminan la outbox y se
+pueden reintentar desde el panel. El contrato completo y la decisión
+arquitectónica están en `docs/integracion-crm-whatsapp.md` y
+`spec/decisiones-v1.md`.
 
 Los paneles requieren una membresía activa y sus permisos correspondientes. Los
 objetos de workspace se consultan con alcance explícito; los enlaces públicos

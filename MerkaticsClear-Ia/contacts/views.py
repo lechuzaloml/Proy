@@ -12,6 +12,7 @@ from contacts.models import Contacto, Diagnostico, Seguimiento
 from contacts.presentation import ORIGIN_FILTERS, etiqueta_origen, filtrar_por_origen
 from core.workspace_access import obtener_workspace_y_membresia, usuario_requerido
 from funnels.models import Cuestionario
+from integrations.services import registrar_eventos_contacto
 from workspaces.models import Membresia
 from workspaces.permisos import tiene_permiso
 
@@ -166,17 +167,38 @@ def contacto_detalle(request, workspace_uid, uid):
             if state not in Contacto.Estado.values:
                 errors.append("Selecciona un estado válido.")
             else:
-                contact.estado = state
-                now = timezone.now()
-                contact.ultima_actividad = now
-                updated_fields = ["estado", "ultima_actividad", "actualizado"]
-                if (
-                    state == Contacto.Estado.CONTACTADO
-                    and contact.contactado_en is None
-                ):
-                    contact.contactado_en = now
-                    updated_fields.append("contactado_en")
-                contact.save(update_fields=updated_fields)
+                with transaction.atomic():
+                    contact = (
+                        Contacto.objects.para(workspace)
+                        .select_for_update()
+                        .get(pk=contact.pk)
+                    )
+                    previous_state = contact.estado
+                    contact.estado = state
+                    now = timezone.now()
+                    contact.ultima_actividad = now
+                    updated_fields = ["estado", "ultima_actividad", "actualizado"]
+                    if (
+                        state == Contacto.Estado.CONTACTADO
+                        and contact.contactado_en is None
+                    ):
+                        contact.contactado_en = now
+                        updated_fields.append("contactado_en")
+                    contact.save(update_fields=updated_fields)
+                    if previous_state != state:
+                        diagnosis = (
+                            Diagnostico.objects.para(workspace)
+                            .filter(contacto=contact)
+                            .select_related("cuestionario")
+                            .first()
+                        )
+                        registrar_eventos_contacto(
+                            workspace=workspace,
+                            contact=contact,
+                            diagnosis=diagnosis,
+                            event_types=("contacto.estado_actualizado",),
+                            created_at=now,
+                        )
         elif action == "asignacion":
             raw_uid = request.POST.get("membresia_uid", "").strip()
             assignee = None

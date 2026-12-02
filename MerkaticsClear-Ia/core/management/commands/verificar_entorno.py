@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from cryptography.fernet import Fernet
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connection
@@ -21,6 +22,7 @@ REQUIRED_ENVIRONMENT_VARIABLES = (
     "ALLOWED_HOSTS",
     "CSRF_TRUSTED_ORIGINS",
     "CRON_SECRET",
+    "INTEGRATIONS_ENCRYPTION_KEY",
 )
 
 
@@ -43,6 +45,14 @@ class Command(BaseCommand):
 
         if settings.DEBUG:
             errors.append("DEBUG debe ser False en el entorno de demostración.")
+        try:
+            Fernet(settings.INTEGRATIONS_ENCRYPTION_KEY.encode("ascii"))
+        except (AttributeError, UnicodeEncodeError, ValueError, TypeError):
+            errors.append(
+                "INTEGRATIONS_ENCRYPTION_KEY debe ser una clave Fernet válida."
+            )
+        else:
+            self.stdout.write("Cifrado de integraciones: clave Fernet válida.")
         if not settings.CSRF_TRUSTED_ORIGINS or not all(
             origin.startswith("https://")
             for origin in settings.CSRF_TRUSTED_ORIGINS

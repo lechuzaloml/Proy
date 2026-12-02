@@ -68,6 +68,9 @@ if not STRIPE_PRICE_ID or not STRIPE_WEBHOOK_SECRET:
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
+INTEGRATIONS_ENCRYPTION_KEY = os.getenv(
+    "INTEGRATIONS_ENCRYPTION_KEY", ""
+).strip()
 
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
@@ -80,6 +83,7 @@ INSTALLED_APPS = [
     "contacts",
     "subscriptions",
     "gemini_assistant",
+    "integrations",
 ]
 
 MIDDLEWARE = [
