@@ -171,6 +171,16 @@ class Popup(models.Model):
         related_name="popups_rechazados",
     )
     rechazado_en = models.DateTimeField(null=True, blank=True)
+    nota_para_revision = models.CharField(max_length=300, blank=True)
+    motivo_revision = models.CharField(max_length=500, blank=True, default="")
+    revisado_por = models.ForeignKey(
+        "users.Usuario",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="popups_revisados",
+    )
+    revisado_en = models.DateTimeField(null=True, blank=True)
     actualizado = models.DateTimeField(auto_now=True)
 
     objects = WorkspaceScopedManager()

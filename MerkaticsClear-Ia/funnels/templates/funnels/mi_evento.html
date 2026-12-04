@@ -11,6 +11,7 @@
     {% if popup.estado == "rechazado" %}
       <section aria-labelledby="event-rejection-title" class="event-rejection-notice">
         <h2 id="event-rejection-title">Motivo del rechazo</h2>
+        <p>Revisado el {{ popup.revisado_en|date:"j F Y, g:i a" }}.</p>
         {% if popup.motivo_rechazo %}
           <p>{{ popup.motivo_rechazo }}</p>
         {% else %}
@@ -58,9 +59,10 @@
           <div class="registro-evento__copy">
             {% if popup.insignia %}<span class="registro-evento__badge">{{ popup.insignia }}</span>{% endif %}
             <h1>{{ popup.titulo|default:"Título del evento" }}</h1>
+            {% if popup.imagen_url %}<img alt="" class="registro-evento__event-image" data-popup-image src="{{ popup.imagen_url }}">{% endif %}
             <p class="registro-evento__date">{% if popup.fecha_evento %}{{ popup.fecha_evento|date:"l j F Y, g:i a" }}{% else %}Selecciona una fecha para el evento{% endif %}</p>
             <div class="registro-evento__schedule">{% for horario in popup.horarios %}<span>{{ horario }}</span>{% endfor %}</div>
-            <div class="registro-evento__host-line"><span class="registro-evento__host-label">Presenta</span><strong>{{ popup.anfitrion_nombre }}</strong></div>
+            <div class="registro-evento__host-line"><span class="registro-evento__host-label">Presenta</span>{% if popup.anfitrion_foto_url %}<span class="registro-evento__host-avatar"><img alt="" data-popup-image src="{{ popup.anfitrion_foto_url }}"></span>{% endif %}<strong>{{ popup.anfitrion_nombre }}</strong></div>
           </div>
           <aside class="registro-evento__card"><div class="registro-evento__card-header"><h2>Reserva tu lugar</h2><p>{{ popup.resumen }}</p></div><p>{{ popup.cuestionario.nombre|default:"Elige un cuestionario publicado" }}</p></aside>
         </div>
@@ -69,3 +71,4 @@
   </section>
 {% endif %}
 {% endblock %}
+{% block extra_scripts %}<script defer src="{% static 'funnels/event_popup_carousel.js' %}"></script>{% endblock %}

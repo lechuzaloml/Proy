@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "subscriptions",
     "gemini_assistant",
     "integrations",
+    "notifications",
 ]
 
 MIDDLEWARE = [

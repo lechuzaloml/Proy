@@ -11,7 +11,7 @@
   {% if eventos_revision %}
     <div class="platform-event-review__list">
       {% for fila in eventos_revision %}
-        <article class="platform-event-review__card" data-platform-event-review>
+        <article class="platform-event-review__card" data-platform-event-review id="platform-event-{{ fila.popup.uid }}">
           <header class="platform-event-review__heading">
             <span class="platform-event-review__category">{{ fila.popup.insignia|default:fila.popup.workspace.nombre }}</span>
             <h3>{{ fila.popup.titulo }}</h3>
@@ -31,6 +31,12 @@
             </div>
             <div class="platform-event-review__details">
               <p class="platform-event-review__description">{{ fila.popup.resumen }}</p>
+              {% if fila.popup.nota_para_revision %}
+                <section class="platform-event-review__note" aria-label="Nota de la empresa para revisión">
+                  <strong>Nota para el revisor</strong>
+                  <p>{{ fila.popup.nota_para_revision }}</p>
+                </section>
+              {% endif %}
               <dl class="platform-event-review__metadata">
                 <div><dt>Fecha del evento</dt><dd>{{ fila.popup.fecha_evento|date:"l j F Y, g:i a" }}</dd></div>
                 <div><dt>Vencimiento</dt><dd>{{ fila.popup.vence_en|date:"l j F Y, g:i a" }}{% if fila.vencido %} <span class="platform-event-review__expired">Vencido</span>{% endif %}</dd></div>
@@ -48,22 +54,25 @@
             <form action="{% url 'moderar_evento' fila.popup.uid %}" class="platform-event-review__approve" method="post">
               {% csrf_token %}
               <input name="accion" type="hidden" value="aprobar">
+              {% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "aprobar" and moderacion_form %}
+                {% for error in moderacion_form.non_field_errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
+              {% endif %}
               <button class="private-button" type="submit">Aprobar</button>
             </form>
-            <details class="platform-event-review__reject-toggle"{% if rechazo_popup_uid == fila.popup.uid %} open{% endif %}>
+            <details class="platform-event-review__reject-toggle"{% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "rechazar" %} open{% endif %}>
               <summary aria-controls="rejection-form-{{ fila.popup.uid }}" class="private-button-danger">Rechazar</summary>
             </details>
             <form action="{% url 'moderar_evento' fila.popup.uid %}" class="platform-event-review__reject-form" data-rejection-form id="rejection-form-{{ fila.popup.uid }}" method="post" novalidate>
               {% csrf_token %}
               <input name="accion" type="hidden" value="rechazar">
               <label for="rejection-reason-{{ fila.popup.uid }}">Motivo del rechazo</label>
-              <textarea aria-describedby="rejection-help-{{ fila.popup.uid }}" data-rejection-reason id="rejection-reason-{{ fila.popup.uid }}" name="motivo" required rows="5">{% if rechazo_popup_uid == fila.popup.uid and rechazo_form %}{{ rechazo_form.motivo.value|default_if_none:"" }}{% endif %}</textarea>
-              <p class="platform-event-review__help" id="rejection-help-{{ fila.popup.uid }}">Explica qué debe corregir la empresa antes de volver a enviar el evento.</p>
-              {% if rechazo_popup_uid == fila.popup.uid and rechazo_form %}
-                {% for error in rechazo_form.motivo.errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
-                {% for error in rechazo_form.non_field_errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
+              <textarea aria-describedby="rejection-help-{{ fila.popup.uid }}" data-rejection-reason id="rejection-reason-{{ fila.popup.uid }}" maxlength="500" minlength="10" name="motivo" required rows="5">{% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "rechazar" and moderacion_form %}{{ moderacion_form.motivo.value|default_if_none:"" }}{% endif %}</textarea>
+              <p class="platform-event-review__help" id="rejection-help-{{ fila.popup.uid }}">Explica qué debe corregir la empresa antes de volver a enviar el evento (mínimo 10 caracteres).</p>
+              {% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "rechazar" and moderacion_form %}
+                {% for error in moderacion_form.motivo.errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
+                {% for error in moderacion_form.non_field_errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
               {% endif %}
-              <p class="platform-event-review__error" data-rejection-client-error hidden role="alert">Escribe un motivo para el rechazo.</p>
+              <p class="platform-event-review__error" data-rejection-client-error hidden role="alert">Escribe el motivo del rechazo con al menos 10 caracteres.</p>
               <div class="platform-event-review__reject-actions">
                 <button class="private-button-danger" data-rejection-submit type="submit">Confirmar rechazo</button>
                 <button class="private-button-secondary" data-rejection-cancel type="button">Cancelar</button>
@@ -77,10 +86,29 @@
   {% else %}<p class="private-empty">No hay eventos pendientes.</p>{% endif %}
   <h2>Eventos publicados</h2>
   {% for fila in eventos_publicados %}
-    <article class="private-card admin-card">
+    <article class="private-card admin-card platform-event-review__card" data-platform-event-review id="platform-event-{{ fila.popup.uid }}">
       <h3>{{ fila.popup.titulo }} · {{ fila.popup.workspace.nombre }}</h3>
       <p>Vence: {{ fila.popup.vence_en|date:"l j F Y, g:i a" }}{% if fila.vencido %} <strong>Vencido</strong>{% endif %}</p>
-      <form method="post" action="{% url 'moderar_evento' fila.popup.uid %}">{% csrf_token %}<button class="private-button-danger" name="accion" value="despublicar" type="submit">Despublicar</button></form>
+      <details class="platform-event-review__reject-toggle"{% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "despublicar" %} open{% endif %}>
+        <summary aria-controls="unpublish-form-{{ fila.popup.uid }}" class="private-button-danger">Despublicar</summary>
+      </details>
+      <form action="{% url 'moderar_evento' fila.popup.uid %}" class="platform-event-review__reject-form" data-rejection-form id="unpublish-form-{{ fila.popup.uid }}" method="post" novalidate>
+        {% csrf_token %}
+        <input name="accion" type="hidden" value="despublicar">
+        <label for="unpublish-reason-{{ fila.popup.uid }}">Motivo para despublicar</label>
+        <textarea aria-describedby="unpublish-help-{{ fila.popup.uid }}" data-rejection-reason id="unpublish-reason-{{ fila.popup.uid }}" maxlength="500" minlength="10" name="motivo" required rows="5">{% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "despublicar" and moderacion_form %}{{ moderacion_form.motivo.value|default_if_none:"" }}{% endif %}</textarea>
+        <p class="platform-event-review__help" id="unpublish-help-{{ fila.popup.uid }}">Explica por qué se retira el evento (mínimo 10 caracteres).</p>
+        {% if moderacion_popup_uid == fila.popup.uid and moderacion_action == "despublicar" and moderacion_form %}
+          {% for error in moderacion_form.motivo.errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
+          {% for error in moderacion_form.non_field_errors %}<p class="platform-event-review__error" role="alert">{{ error }}</p>{% endfor %}
+        {% endif %}
+        <p class="platform-event-review__error" data-rejection-client-error hidden role="alert">Escribe el motivo para despublicar con al menos 10 caracteres.</p>
+        <div class="platform-event-review__reject-actions">
+          <button class="private-button-danger" data-rejection-submit type="submit">Confirmar despublicación</button>
+          <button class="private-button-secondary" data-rejection-cancel type="button">Cancelar</button>
+          <span aria-live="polite" class="platform-event-review__processing" data-rejection-processing hidden role="status">Guardando la decisión…</span>
+        </div>
+      </form>
     </article>
   {% empty %}<p class="private-empty">No hay eventos publicados.</p>{% endfor %}
 </section>

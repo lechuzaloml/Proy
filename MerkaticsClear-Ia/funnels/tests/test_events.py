@@ -13,6 +13,7 @@ from funnels.models import Cuestionario, Popup, VersionCuestionario
 from funnels.tests.support import questionnaire_config, posted_answers
 from integrations.models import EventoSaliente
 from integrations.tests.support import create_integration
+from notifications.models import Notificacion
 from users.models import AdminPlataforma, Usuario
 from workspaces.models import Membresia, Workspace
 
@@ -181,6 +182,278 @@ class EventViewsTests(TestCase):
         popup.refresh_from_db()
         self.assertEqual(popup.estado, Popup.Estado.PENDIENTE)
         self.assertEqual(popup.titulo, "Cambio publicado")
+
+    def test_review_submission_notifies_platform_once_and_escapes_company_note(self):
+        platform_admin = Usuario.objects.create(
+            correo="platform-note@example.com"
+        )
+        second_platform_admin = Usuario.objects.create(
+            correo="platform-note-second@example.com"
+        )
+        inactive_platform_admin = Usuario.objects.create(
+            correo="platform-note-inactive@example.com",
+            activo=False,
+        )
+        AdminPlataforma.objects.create(usuario=platform_admin)
+        AdminPlataforma.objects.create(usuario=second_platform_admin)
+        AdminPlataforma.objects.create(usuario=inactive_platform_admin)
+        note = "<strong>Revisar datos</strong>"
+
+        self.login(self.owner)
+        response = self.client.post(
+            reverse("mi_evento", args=[self.workspace.uid]),
+            self.valid_event_form(nota_para_revision=note),
+        )
+        self.assertEqual(response.status_code, 302)
+        popup = Popup.objects.para(self.workspace).get()
+        self.assertEqual(popup.estado, Popup.Estado.PENDIENTE)
+        self.assertEqual(popup.nota_para_revision, note)
+        self.assertEqual(
+            Notificacion.objects.de(platform_admin).count(),
+            1,
+        )
+        self.assertEqual(
+            Notificacion.objects.de(second_platform_admin).count(),
+            1,
+        )
+        self.assertEqual(
+            Notificacion.objects.de(inactive_platform_admin).count(),
+            0,
+        )
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 0)
+        self.assertEqual(Notificacion.objects.de(self.admin).count(), 0)
+
+        repeated = self.client.post(
+            reverse("mi_evento", args=[self.workspace.uid]),
+            self.valid_event_form(nota_para_revision=note),
+        )
+        self.assertEqual(repeated.status_code, 302)
+        self.assertEqual(Notificacion.objects.de(platform_admin).count(), 1)
+
+        self.login(platform_admin)
+        review = self.client.get(reverse("consola_plataforma"))
+        self.assertContains(review, "Nota para el revisor")
+        self.assertContains(review, "&lt;strong&gt;Revisar datos&lt;/strong&gt;")
+        self.assertNotContains(review, note, html=False)
+        notification_page = self.client.get(reverse("lista_notificaciones"))
+        self.assertContains(
+            notification_page,
+            "&lt;strong&gt;Revisar datos&lt;/strong&gt;",
+        )
+        platform_notification = Notificacion.objects.de(platform_admin).get()
+        self.assertEqual(
+            platform_notification.url_interna,
+            reverse("consola_plataforma")
+            + f"#platform-event-{popup.uid}",
+        )
+
+    def test_approval_and_unpublishing_notify_only_active_workspace_admins(self):
+        platform_admin = Usuario.objects.create(
+            correo="platform-decisions@example.com"
+        )
+        AdminPlataforma.objects.create(usuario=platform_admin)
+        self.popup.estado = Popup.Estado.PENDIENTE
+        self.popup.save()
+        moderation_url = reverse("moderar_evento", args=[self.popup.uid])
+
+        self.login(platform_admin)
+        approved = self.client.post(
+            moderation_url,
+            {"accion": "aprobar", "comentario": "Todo está listo."},
+        )
+        self.assertEqual(approved.status_code, 302)
+        self.popup.refresh_from_db()
+        self.assertEqual(self.popup.estado, Popup.Estado.PUBLICADO)
+        self.assertEqual(self.popup.motivo_revision, "")
+        self.assertEqual(self.popup.revisado_por, platform_admin)
+        self.assertIsNotNone(self.popup.revisado_en)
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 1)
+        self.assertEqual(Notificacion.objects.de(self.admin).count(), 1)
+        self.assertEqual(Notificacion.objects.de(self.member).count(), 0)
+        self.assertEqual(Notificacion.objects.de(platform_admin).count(), 0)
+        approval_notification = Notificacion.objects.de(self.owner).get()
+        self.assertNotIn("Comentario de la plataforma", approval_notification.mensaje)
+        self.assertNotIn("Todo está listo.", approval_notification.mensaje)
+
+        self.login(self.owner)
+        company_page = self.client.get(
+            reverse("mi_evento", args=[self.workspace.uid])
+        )
+        self.assertNotContains(company_page, "Última decisión de plataforma")
+        self.assertNotContains(company_page, "La plataforma no dejó un comentario.")
+        self.login(platform_admin)
+
+        duplicate_approval = self.client.post(
+            moderation_url,
+            {"accion": "aprobar", "comentario": "Duplicado"},
+        )
+        self.assertEqual(duplicate_approval.status_code, 302)
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 1)
+
+        empty_unpublish_reason = self.client.post(
+            moderation_url,
+            {"accion": "despublicar", "motivo": ""},
+        )
+        self.assertEqual(empty_unpublish_reason.status_code, 400)
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 1)
+
+        reason = "El horario del evento cambió."
+        unpublished = self.client.post(
+            moderation_url,
+            {"accion": "despublicar", "motivo": reason},
+        )
+        self.assertEqual(unpublished.status_code, 302)
+        self.popup.refresh_from_db()
+        self.assertEqual(self.popup.estado, Popup.Estado.BORRADOR)
+        self.assertEqual(self.popup.motivo_revision, reason)
+        self.assertEqual(self.popup.revisado_por, platform_admin)
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 2)
+        self.assertEqual(Notificacion.objects.de(self.admin).count(), 2)
+        self.assertEqual(Notificacion.objects.de(self.member).count(), 0)
+
+    def test_rejection_notifies_owning_admins_and_private_actions_are_scoped(self):
+        platform_admin = Usuario.objects.create(
+            correo="platform-scope@example.com"
+        )
+        inactive_admin = Usuario.objects.create(
+            correo="inactive-workspace-admin@example.com",
+            activo=False,
+        )
+        AdminPlataforma.objects.create(usuario=platform_admin)
+        Membresia.objects.para(self.workspace).create(
+            correo=inactive_admin.correo,
+            usuario=inactive_admin,
+            rol=Membresia.Rol.ADMIN,
+        )
+        other_workspace = Workspace.objects.create(
+            slug="notification-other-company",
+            nombre="Otra empresa",
+        )
+        other_owner = Usuario.objects.create(correo="other-owner@example.com")
+        Membresia.objects.para(other_workspace).create(
+            correo=other_owner.correo,
+            usuario=other_owner,
+            rol=Membresia.Rol.PROPIETARIO,
+        )
+        self.popup.estado = Popup.Estado.PENDIENTE
+        self.popup.save()
+
+        self.login(platform_admin)
+        reason = "La descripción debe aclarar los requisitos."
+        response = self.client.post(
+            reverse("moderar_evento", args=[self.popup.uid]),
+            {"accion": "rechazar", "motivo": reason},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.popup.refresh_from_db()
+        self.assertEqual(self.popup.motivo_revision, reason)
+        self.assertEqual(self.popup.revisado_por, platform_admin)
+        self.assertIsNotNone(self.popup.revisado_en)
+        self.assertEqual(Notificacion.objects.de(self.owner).count(), 1)
+        self.assertEqual(Notificacion.objects.de(self.admin).count(), 1)
+        self.assertEqual(Notificacion.objects.de(self.member).count(), 0)
+        self.assertEqual(Notificacion.objects.de(inactive_admin).count(), 0)
+        self.assertEqual(Notificacion.objects.de(other_owner).count(), 0)
+        self.assertEqual(Notificacion.objects.de(platform_admin).count(), 0)
+
+        self.login(other_owner)
+        owner_notification = Notificacion.objects.de(self.owner).get()
+        self.assertEqual(
+            self.client.get(
+                reverse("abrir_notificacion", args=[owner_notification.uid])
+            ).status_code,
+            404,
+        )
+        self.client.post(reverse("marcar_todas_leidas"))
+        self.assertFalse(Notificacion.objects.de(self.owner).get().leida)
+
+        self.login(self.owner)
+        notifications_page = self.client.get(reverse("lista_notificaciones"))
+        self.assertContains(
+            notifications_page,
+            'aria-label="Notificaciones, 1 sin leer"',
+        )
+        self.assertContains(notifications_page, reason)
+        self.client.post(reverse("marcar_todas_leidas"))
+        self.assertTrue(Notificacion.objects.de(self.owner).get().leida)
+        self.assertFalse(Notificacion.objects.de(self.admin).get().leida)
+
+    def test_popup_without_images_has_no_image_area_in_public_and_preview(self):
+        public_event = self.client.get(
+            reverse("registro_evento", args=[self.workspace.slug])
+        )
+        self.assertEqual(public_event.status_code, 200)
+        self.assertNotContains(public_event, "registro-evento__event-image")
+        self.assertNotContains(public_event, "registro-evento__host-avatar")
+
+        self.login(self.owner)
+        preview = self.client.get(reverse("mi_evento", args=[self.workspace.uid]))
+        self.assertEqual(preview.status_code, 200)
+        self.assertNotContains(preview, "registro-evento__event-image")
+        self.assertNotContains(preview, "registro-evento__host-avatar")
+
+        landing = self.client.get(reverse("inicio"))
+        self.assertContains(landing, "promo-modal--solo-texto")
+        self.assertContains(landing, "promo-modal-content--text-only")
+        self.assertNotContains(landing, "promo-modal-visual")
+        self.assertNotContains(landing, "data-popup-controls")
+
+    def test_popup_carousel_omits_empty_optional_content_and_uses_image_variant(self):
+        self.popup.insignia = ""
+        self.popup.resumen = ""
+        self.popup.fecha_evento = None
+        self.popup.horarios = []
+        self.popup.anfitrion_nombre = ""
+        self.popup.save(
+            update_fields=[
+                "insignia",
+                "resumen",
+                "fecha_evento",
+                "horarios",
+                "anfitrion_nombre",
+                "actualizado",
+            ]
+        )
+        text_only = self.client.get(reverse("inicio"))
+        self.assertContains(text_only, "promo-modal--solo-texto")
+        self.assertNotContains(text_only, "promo-modal--con-imagen")
+        self.assertNotContains(text_only, "promo-modal-kicker")
+        self.assertNotContains(text_only, "promo-modal-description")
+        self.assertNotContains(text_only, "promo-modal-meta")
+        self.assertNotContains(text_only, "promo-modal-visual")
+        self.assertNotContains(text_only, "data-popup-controls")
+
+        self.popup.anfitrion_foto_url = "https://cdn.example.test/host.jpg"
+        self.popup.save(update_fields=["anfitrion_foto_url", "actualizado"])
+        with_image = self.client.get(reverse("inicio"))
+        self.assertContains(with_image, "promo-modal--con-imagen")
+        self.assertContains(with_image, "promo-modal-visual")
+        self.assertContains(with_image, "host.jpg")
+        self.assertNotContains(with_image, "promo-modal-meta")
+
+    def test_popup_carousel_controls_render_only_for_multiple_slides(self):
+        second_workspace = Workspace.objects.create(
+            slug="second-event-company",
+            nombre="Segunda empresa de eventos",
+        )
+        second_questionnaire = Cuestionario.objects.para(
+            second_workspace
+        ).create(
+            nombre="Segundo diagnóstico publicado",
+            estado=Cuestionario.Estado.PUBLICADO,
+            configuracion=questionnaire_config(),
+        )
+        self.create_popup(
+            workspace=second_workspace,
+            cuestionario=second_questionnaire,
+            titulo="Segundo evento",
+        )
+
+        landing = self.client.get(reverse("inicio"))
+
+        self.assertEqual(landing.content.count(b'data-popup-controls'), 2)
+        self.assertEqual(landing.content.count(b'data-popup-next'), 2)
+        self.assertEqual(landing.content.count(b'data-popup-previous'), 2)
 
     def test_review_updates_expiry_before_model_validation(self):
         self.login(self.owner)
@@ -567,7 +840,7 @@ class EventViewsTests(TestCase):
         self.popup.anfitrion_foto_url = ""
         self.popup.save(update_fields=["imagen_url", "anfitrion_foto_url"])
         confirmation_without_image = self.client.get(confirmation_url)
-        self.assertContains(
+        self.assertNotContains(
             confirmation_without_image,
             'aria-label="Imagen del evento no disponible"',
         )
@@ -754,6 +1027,7 @@ class EventViewsTests(TestCase):
         self.assertEqual(review_page.status_code, 200)
         self.assertContains(review_page, "Eventos pendientes de revisión")
         self.assertContains(review_page, "Motivo del rechazo")
+        self.assertNotContains(review_page, "Comentario de aprobación")
         self.assertContains(review_page, "Confirmar rechazo")
         self.assertContains(review_page, "Cancelar")
 
@@ -794,6 +1068,19 @@ class EventViewsTests(TestCase):
         self.popup.refresh_from_db()
         self.assertEqual(self.popup.estado, Popup.Estado.PENDIENTE)
         self.assertEqual(self.popup.motivo_rechazo, "")
+
+        short_reason_response = self.client.post(
+            moderation_url,
+            {"accion": "rechazar", "motivo": "Muy corto"},
+        )
+        self.assertEqual(short_reason_response.status_code, 400)
+        self.assertContains(
+            short_reason_response,
+            "al menos 10 caracteres",
+            status_code=400,
+        )
+        self.popup.refresh_from_db()
+        self.assertEqual(self.popup.estado, Popup.Estado.PENDIENTE)
 
         preserved_reason = "La imagen necesita una corrección."
         with patch(
@@ -880,6 +1167,8 @@ class EventViewsTests(TestCase):
         self.assertNotContains(self.client.get(reverse("inicio")), reason)
 
         rejected_at = self.popup.rechazado_en
+        owner_notification_count = Notificacion.objects.de(self.owner).count()
+        admin_notification_count = Notificacion.objects.de(self.admin).count()
         self.login(platform_admin)
         duplicate = self.client.post(
             moderation_url,
@@ -890,6 +1179,14 @@ class EventViewsTests(TestCase):
         self.assertEqual(self.popup.estado, Popup.Estado.RECHAZADO)
         self.assertEqual(self.popup.motivo_rechazo, reason)
         self.assertEqual(self.popup.rechazado_en, rejected_at)
+        self.assertEqual(
+            Notificacion.objects.de(self.owner).count(),
+            owner_notification_count,
+        )
+        self.assertEqual(
+            Notificacion.objects.de(self.admin).count(),
+            admin_notification_count,
+        )
 
     def test_company_admin_cannot_open_platform_review_or_reject_popup(self):
         self.popup.estado = Popup.Estado.PENDIENTE

@@ -24,6 +24,7 @@ from funnels.forms import (
     EventoGeneralDemoForm,
     EventoRegistroForm,
     EventoRespuestasForm,
+    AprobacionPopupForm,
     MotivoRechazoPopupForm,
     PopupEventoForm,
 )
@@ -526,50 +527,73 @@ def mi_evento(request, workspace_uid):
 @require_POST
 def moderar_evento(request, popup_uid):
     action = request.POST.get("accion", "")
-    if action == "rechazar":
+    if action == "aprobar":
+        form = AprobacionPopupForm(request.POST)
+    elif action in {"rechazar", "despublicar"}:
         form = MotivoRechazoPopupForm(request.POST)
-        if not form.is_valid():
-            return _render_error_rechazo(request, popup_uid, form, status=400)
-        try:
-            moderar_popup(
-                popup_uid,
-                action,
-                motivo_rechazo=form.cleaned_data["motivo"],
-                usuario=request.usuario,
-            )
-        except ErrorPopup as error:
-            form.add_error(None, str(error))
-            return _render_error_rechazo(request, popup_uid, form, status=400)
-        except DatabaseError:
-            logger.exception(
-                "No se pudo guardar el rechazo del popup %s",
-                popup_uid,
-            )
-            form.add_error(
-                None,
-                "No se pudo guardar el rechazo. El motivo se conservó; vuelve a intentarlo.",
-            )
-            return _render_error_rechazo(request, popup_uid, form, status=500)
-        messages.success(request, "Evento rechazado. El motivo quedó guardado.")
+    else:
+        messages.error(request, "La acción solicitada no es válida.")
         return redirect("consola_plataforma")
 
+    if not form.is_valid():
+        return _render_error_moderacion(
+            request, popup_uid, action, form, status=400
+        )
     try:
-        moderar_popup(popup_uid, action)
+        moderation_data = (
+            {}
+            if action == "aprobar"
+            else {"motivo_rechazo": form.cleaned_data["motivo"]}
+        )
+        moderar_popup(
+            popup_uid,
+            action,
+            usuario=request.usuario,
+            **moderation_data,
+        )
     except ErrorPopup as error:
-        messages.error(request, str(error))
-    else:
-        messages.success(request, "Estado del evento actualizado.")
+        if action == "aprobar":
+            messages.error(request, str(error))
+            return redirect("consola_plataforma")
+        form.add_error(None, str(error))
+        return _render_error_moderacion(
+            request, popup_uid, action, form, status=400
+        )
+    except DatabaseError:
+        logger.exception(
+            "No se pudo guardar la acción %s del popup %s",
+            action,
+            popup_uid,
+        )
+        form.add_error(
+            None,
+            "No se pudo guardar la decisión. Vuelve a intentarlo.",
+        )
+        return _render_error_moderacion(
+            request, popup_uid, action, form, status=500
+        )
+    messages.success(
+        request,
+        {
+            "aprobar": "Evento aprobado.",
+            "rechazar": "Evento rechazado. El motivo quedó guardado.",
+            "despublicar": "Evento despublicado.",
+        }[action],
+    )
     return redirect("consola_plataforma")
 
 
-def _render_error_rechazo(request, popup_uid, form, *, status):
+def _render_error_moderacion(request, popup_uid, action, form, *, status):
     return render(
         request,
         "workspaces/plataforma.html",
         _contexto_consola_plataforma(
             request,
-            rechazo_popup_uid=popup_uid,
-            rechazo_form=form,
+            rechazo_popup_uid=popup_uid if action == "rechazar" else None,
+            rechazo_form=form if action == "rechazar" else None,
+            moderacion_popup_uid=popup_uid,
+            moderacion_form=form,
+            moderacion_action=action,
         ),
         status=status,
     )

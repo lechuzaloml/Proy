@@ -293,13 +293,14 @@
   }
 }
 .promo-carousel-controls {
-  position: absolute;
-  right: max(1.5rem, calc((100% - 980px) / 2));
-  bottom: max(1.5rem, calc((100% - 640px) / 2));
-  z-index: 1;
   display: flex;
   align-items: center;
-  gap: .55rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin: 0 auto .75rem;
   padding: .45rem .6rem;
   border: 1px solid var(--color-divider);
   border-radius: 999px;
@@ -320,12 +321,13 @@
 }
 
 .promo-carousel-indicators { display: flex; gap: .25rem; }
-.promo-carousel-indicators button { background: #d6d6d6; }
-.promo-carousel-indicators button[aria-current="true"] { background: var(--color-coral); }
-
-@media (max-width: 640px) {
-  .promo-carousel-controls {
-    right: 1rem;
-    bottom: 1rem;
-  }
+.promo-carousel-indicators button {
+  width: .55rem;
+  min-width: .55rem;
+  min-height: .55rem;
+  padding: 0;
+  background: #d6d6d6;
+}
+.promo-carousel-indicators button[aria-current="true"] {
+  background: var(--color-coral);
 }

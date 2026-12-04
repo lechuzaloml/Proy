@@ -18,7 +18,7 @@
         <div class="registro-evento__copy">
           <span class="registro-evento__badge">{{ popup.insignia|default:"Evento" }}</span>
           <h1>{{ popup.titulo }}</h1>
-          {% if popup.imagen_url %}<img alt="" class="registro-evento__event-image" src="{{ popup.imagen_url }}">{% endif %}
+          {% if popup.imagen_url %}<img alt="" class="registro-evento__event-image" data-popup-image src="{{ popup.imagen_url }}">{% endif %}
           <p class="registro-evento__date">{{ popup.fecha_evento|date:"l j \\d\\e F, Y · g:i a" }}</p>
           <p class="registro-evento__summary">{{ popup.resumen }}</p>
           <div class="registro-evento__schedule">
@@ -26,7 +26,7 @@
           </div>
           <div aria-label="Presenta {{ popup.anfitrion_nombre }}" class="registro-evento__host-line">
             <span class="registro-evento__host-label">Presenta</span>
-            {% if popup.anfitrion_foto_url %}<div class="registro-evento__host-avatar"><img alt="{{ popup.anfitrion_nombre }}" src="{{ popup.anfitrion_foto_url }}"></div>{% endif %}
+            {% if popup.anfitrion_foto_url %}<div class="registro-evento__host-avatar"><img alt="{{ popup.anfitrion_nombre }}" data-popup-image src="{{ popup.anfitrion_foto_url }}"></div>{% endif %}
             <strong>{{ popup.anfitrion_nombre }}</strong>
           </div>
         </div>
@@ -72,5 +72,6 @@
       <span class="registro-evento__footer-copy">Información del evento publicada por la empresa.</span>
     </footer>
   </main>
+  <script defer src="{% static 'funnels/event_popup_carousel.js' %}"></script>
 </body>
 </html>

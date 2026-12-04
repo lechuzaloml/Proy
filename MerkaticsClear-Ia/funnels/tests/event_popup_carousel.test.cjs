@@ -76,6 +76,10 @@ class MockElement {
 
   focus() {}
 
+  remove() {
+    this.removed = true;
+  }
+
   click() {
     for (const listener of this.listeners.get("click") || []) {
       listener({ target: this, preventDefault() {} });
@@ -108,7 +112,11 @@ function createStorage(values = {}) {
   };
 }
 
-function createPage(sessionStorage = createStorage(), includeCarousel = true) {
+function createPage(
+  sessionStorage = createStorage(),
+  includeCarousel = true,
+  includeFailedImage = false,
+) {
   const links = [];
   const closeButtons = [];
   const headerStart = new MockHTMLElement();
@@ -149,13 +157,33 @@ function createPage(sessionStorage = createStorage(), includeCarousel = true) {
   };
   const body = new MockHTMLElement();
   body.style.overflow = "auto";
+  const imageContent = new MockHTMLElement();
+  const imageClasses = new Set();
+  imageContent.classList = {
+    add(name) {
+      imageClasses.add(name);
+    },
+  };
+  const imageVisual = new MockHTMLElement();
+  imageVisual.closest = (selector) =>
+    selector === ".promo-modal-content" ? imageContent : null;
+  const failedImage = new MockHTMLElement();
+  failedImage.complete = false;
+  failedImage.naturalWidth = 0;
+  failedImage.closest = (selector) =>
+    selector === ".promo-modal-visual" ? imageVisual : null;
   const document = {
     activeElement: body,
     body,
     querySelector: (selector) =>
       selector === "[data-popup-carousel]" && includeCarousel ? carousel : null,
-    querySelectorAll: (selector) =>
-      selector === "[data-popup-reset]" ? [headerStart] : [],
+    querySelectorAll: (selector) => {
+      if (selector === "[data-popup-reset]") return [headerStart];
+      if (selector === "[data-popup-image]" && includeFailedImage) {
+        return [failedImage];
+      }
+      return [];
+    },
     createElement: () => new MockHTMLElement(),
     addEventListener() {},
     removeEventListener() {},
@@ -182,6 +210,9 @@ function createPage(sessionStorage = createStorage(), includeCarousel = true) {
     count,
     headerStart,
     links,
+    failedImage,
+    imageClasses,
+    imageVisual,
     sessionStorage,
     slides,
     window,
@@ -280,6 +311,20 @@ test("the legacy load-time seen marker does not suppress the carousel", () => {
   assert.equal(page.count.textContent, "1 / 3");
 });
 
+test("a failed carousel image is removed and the slide becomes text-only", () => {
+  const page = createPage(createStorage(), true, true);
+
+  for (const listener of page.failedImage.listeners.get("error") || []) {
+    listener();
+  }
+
+  assert.equal(page.imageVisual.removed, true);
+  assert.equal(
+    page.imageClasses.has("promo-modal-content--text-only"),
+    true,
+  );
+});
+
 test("popup controls have explicit centered alignment and hidden states are honored", () => {
   const closeButton = css.match(/\.promo-modal-close\s*\{([^}]*)\}/s);
   const dismissButton = css.match(/\.promo-modal-secondary\s*\{([^}]*)\}/s);
@@ -313,10 +358,8 @@ test("popup controls have explicit centered alignment and hidden states are hono
     template,
     /href="\{% url 'registro_evento' popup\.workspace\.slug %\}"/,
   );
-  assert.match(
-    template,
-    /href="\{% url 'registro_evento_general' %\}"/,
-  );
+  assert.match(template, /promo-modal-content--text-only/);
+  assert.match(template, /data-popup-image/);
   assert.doesNotMatch(
     template,
     /registro_evento' event_popups\.0\.workspace\.slug/,

@@ -1,9 +1,12 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from funnels.models import Cuestionario, Popup
-from workspaces.models import Workspace
+from notifications.services import crear_notificaciones
+from users.models import AdminPlataforma
+from workspaces.models import Membresia, Workspace
 
 
 class ErrorPopup(ValueError):
@@ -35,6 +38,7 @@ def guardar_popup(workspace, popup_uid, form, action):
         popup.save(update_fields=["estado", "actualizado"])
         return popup
 
+    estado_anterior = popup.estado if popup is not None else Popup.Estado.BORRADOR
     if popup is None:
         popup = form.instance
     else:
@@ -43,6 +47,7 @@ def guardar_popup(workspace, popup_uid, form, action):
             "insignia",
             "resumen",
             "imagen_url",
+            "nota_para_revision",
             "fecha_evento",
             "anfitrion_nombre",
             "anfitrion_foto_url",
@@ -74,11 +79,22 @@ def guardar_popup(workspace, popup_uid, form, action):
             raise ErrorPopup(field_errors=field_errors) from error
         raise ErrorPopup(str(error)) from error
     popup.save()
+    if (
+        popup.estado == Popup.Estado.PENDIENTE
+        and estado_anterior != Popup.Estado.PENDIENTE
+    ):
+        _notificar_revision_popup(popup)
     return popup
 
 
 @transaction.atomic
-def moderar_popup(popup_uid, action, *, motivo_rechazo="", usuario=None):
+def moderar_popup(
+    popup_uid,
+    action,
+    *,
+    motivo_rechazo="",
+    usuario=None,
+):
     popup = (
         Popup.objects.sin_alcance()
         .select_for_update()
@@ -89,9 +105,12 @@ def moderar_popup(popup_uid, action, *, motivo_rechazo="", usuario=None):
     if popup is None:
         raise ErrorPopup("El evento ya no está disponible.")
     update_fields = ["estado", "actualizado"]
+    now = timezone.now()
     if action == "aprobar":
         if popup.estado != Popup.Estado.PENDIENTE:
             raise ErrorPopup("Solo se pueden aprobar eventos pendientes.")
+        if usuario is None:
+            raise ErrorPopup("No se pudo identificar al administrador de plataforma.")
         if popup.workspace.estado != Workspace.Estado.ACTIVA:
             raise ErrorPopup("No se puede aprobar un evento de una empresa inactiva.")
         if (
@@ -100,6 +119,12 @@ def moderar_popup(popup_uid, action, *, motivo_rechazo="", usuario=None):
         ):
             raise ErrorPopup("El evento requiere un cuestionario publicado.")
         popup.estado = Popup.Estado.PUBLICADO
+        popup.motivo_revision = ""
+        popup.revisado_por = usuario
+        popup.revisado_en = now
+        update_fields.extend(
+            ["motivo_revision", "revisado_por", "revisado_en"]
+        )
         try:
             popup.full_clean()
         except ValidationError as error:
@@ -107,25 +132,116 @@ def moderar_popup(popup_uid, action, *, motivo_rechazo="", usuario=None):
     elif action == "rechazar":
         if popup.estado != Popup.Estado.PENDIENTE:
             raise ErrorPopup("Solo se pueden rechazar eventos pendientes.")
-        if not isinstance(motivo_rechazo, str) or not motivo_rechazo.strip():
-            raise ErrorPopup("Escribe el motivo del rechazo.")
+        _validar_motivo_revision(motivo_rechazo)
         if usuario is None:
             raise ErrorPopup("No se pudo identificar al administrador de plataforma.")
         popup.estado = Popup.Estado.RECHAZADO
         popup.motivo_rechazo = motivo_rechazo
         popup.rechazado_por = usuario
-        popup.rechazado_en = timezone.now()
+        popup.rechazado_en = now
+        popup.motivo_revision = motivo_rechazo
+        popup.revisado_por = usuario
+        popup.revisado_en = now
         update_fields.extend(
-            ["motivo_rechazo", "rechazado_por", "rechazado_en"]
+            [
+                "motivo_rechazo",
+                "rechazado_por",
+                "rechazado_en",
+                "motivo_revision",
+                "revisado_por",
+                "revisado_en",
+            ]
         )
     elif action == "despublicar":
         if popup.estado != Popup.Estado.PUBLICADO:
             raise ErrorPopup("Solo se pueden despublicar eventos publicados.")
+        _validar_motivo_revision(motivo_rechazo)
+        if usuario is None:
+            raise ErrorPopup("No se pudo identificar al administrador de plataforma.")
         popup.estado = Popup.Estado.BORRADOR
+        popup.motivo_revision = motivo_rechazo
+        popup.revisado_por = usuario
+        popup.revisado_en = now
+        update_fields.extend(
+            ["motivo_revision", "revisado_por", "revisado_en"]
+        )
     else:
         raise ErrorPopup("La acción solicitada no es válida.")
     popup.save(update_fields=update_fields)
+    _notificar_empresa_popup(popup, action, now)
     return popup
+
+
+def _validar_motivo_revision(motivo):
+    if not isinstance(motivo, str) or len(motivo.strip()) < 10:
+        raise ErrorPopup(
+            "Escribe el motivo del rechazo. Debe tener al menos 10 caracteres."
+        )
+    if len(motivo) > 500:
+        raise ErrorPopup("El motivo admite hasta 500 caracteres.")
+
+
+def _notificar_revision_popup(popup):
+    recipients = list(
+        AdminPlataforma.objects.filter(usuario__activo=True)
+        .values_list("usuario", flat=True)
+    )
+    mensaje = f"{popup.workspace.nombre} envió “{popup.titulo}” a revisión."
+    if popup.nota_para_revision:
+        mensaje = f"{mensaje} Nota para el revisor: {popup.nota_para_revision}"
+    crear_notificaciones(
+        recipients,
+        workspace=popup.workspace,
+        tipo="popup_revision",
+        titulo="Evento pendiente de revisión",
+        mensaje=mensaje,
+        url_interna=(
+            reverse("consola_plataforma")
+            + f"#platform-event-{popup.uid}"
+        ),
+        clave_evento=(
+            f"popup:{popup.uid}:revision:{popup.actualizado.isoformat()}"
+        ),
+    )
+
+
+def _notificar_empresa_popup(popup, action, now):
+    recipients = list(
+        Membresia.objects.para(popup.workspace)
+        .filter(
+            estado=Membresia.Estado.ACTIVO,
+            rol__in=[Membresia.Rol.PROPIETARIO, Membresia.Rol.ADMIN],
+            usuario__isnull=False,
+            usuario__activo=True,
+        )
+        .values_list("usuario", flat=True)
+        .distinct()
+    )
+    labels = {
+        "aprobar": ("popup_aprobado", "Evento aprobado"),
+        "rechazar": ("popup_rechazado", "Evento rechazado"),
+        "despublicar": ("popup_despublicado", "Evento despublicado"),
+    }
+    tipo, titulo = labels[action]
+    decision_text = {
+        "aprobar": "La plataforma aprobó",
+        "rechazar": "La plataforma rechazó",
+        "despublicar": "La plataforma despublicó",
+    }[action]
+    mensaje = f"{decision_text} “{popup.titulo}” de {popup.workspace.nombre}."
+    if action != "aprobar" and popup.motivo_revision:
+        mensaje = f"{mensaje} Motivo: {popup.motivo_revision}"
+    crear_notificaciones(
+        recipients,
+        workspace=popup.workspace,
+        tipo=tipo,
+        titulo=titulo,
+        mensaje=mensaje,
+        url_interna=reverse("mi_evento", args=[popup.workspace.uid]),
+        clave_evento=(
+            f"popup:{popup.uid}:{action}:{now.isoformat()}"
+        ),
+    )
 
 
 def eventos_publicos():

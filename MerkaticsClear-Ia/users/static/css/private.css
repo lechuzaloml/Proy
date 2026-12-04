@@ -51,6 +51,31 @@
 }
 .private-home-link:hover { text-decoration: underline; }
 
+.private-notification-link {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .4rem;
+  color: var(--graphite);
+  font-size: .85rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.private-notification-link:hover { color: #8f2824; text-decoration: underline; }
+.private-notification-link svg { width: 1.25rem; height: 1.25rem; }
+.private-notification-count {
+  min-width: 1.25rem;
+  padding: .08rem .32rem;
+  border-radius: 999px;
+  background: #8f2824;
+  color: #fff;
+  font-size: .72rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .private-space-switcher {
   display: grid;
   min-width: 10rem;
@@ -542,4 +567,77 @@
   font-weight: 750;
   letter-spacing: .08em;
   text-transform: uppercase;
+}
+
+.notification-list {
+  display: grid;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notification-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 1rem 0;
+}
+.notification-filters a {
+  padding: .6rem .85rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  color: var(--graphite);
+  text-decoration: none;
+}
+.notification-filters a[aria-current="page"] {
+  border-color: var(--coral);
+  background: #fffafa;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.notification-item__row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.notification-item a {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: .35rem;
+  padding: 1rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  color: var(--graphite);
+  text-decoration: none;
+}
+.notification-item a:hover { border-color: var(--coral); background: #fffafa; }
+.notification-item.is-unread a { border-left: 4px solid #8f2824; }
+.notification-item__state {
+  color: #604b12;
+  font-size: .75rem;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+.notification-item.is-read .notification-item__state { color: var(--gray-dark); }
+.notification-item time { color: var(--gray-dark); font-size: .82rem; }
+.notification-item__action { flex: 0 0 auto; }
+.notification-item__action button { min-height: 44px; }
+.notification-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.notification-pagination a { color: #8f2824; font-weight: 700; }
+
+@media (max-width: 640px) {
+  .notification-item__row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .notification-item__action { align-self: flex-end; }
 }

@@ -16,7 +16,8 @@
     </header>
     <section class="registro-evento__confirmacion">
       <div class="registro-evento__confirmacion-band">
-        <div class="registro-evento__confirmacion-card">
+        <div class="registro-evento__confirmacion-card{% if not popup.imagen_url and not popup.anfitrion_foto_url %} registro-evento__confirmacion-card--text-only{% endif %}">
+          {% if popup.imagen_url or popup.anfitrion_foto_url %}
           <div class="registro-evento__confirmacion-foto-wrap">
             {% if popup.imagen_url %}
               <img alt="{{ popup.titulo|default:'Imagen del evento' }}" class="registro-evento__confirmacion-foto" data-event-confirmation-image{% if popup.anfitrion_foto_url %} data-fallback-src="{{ popup.anfitrion_foto_url }}"{% endif %} src="{{ popup.imagen_url }}">
@@ -32,6 +33,7 @@
               </svg>
             </div>
           </div>
+          {% endif %}
           <div class="registro-evento__confirmacion-copy">
             <div aria-hidden="true" class="registro-evento__confirmacion-check">✓</div>
             <h1>{{ nombre_contacto }}, tu lugar está <span>confirmado</span></h1>

@@ -1,31 +1,43 @@
 {% if event_popups %}
 <div class="promo-modal-backdrop" data-popup-carousel role="dialog" aria-modal="true" aria-labelledby="promo-title" tabindex="-1" hidden>
   {% for popup in event_popups %}
-    <div class="promo-modal" data-popup-slide="{{ forloop.counter0 }}" data-popup-key="workspace:{{ popup.workspace.slug }}" {% if not forloop.first %}hidden{% endif %}>
+    <div class="promo-modal{% if popup.imagen_url or popup.anfitrion_foto_url %} promo-modal--con-imagen{% else %} promo-modal--solo-texto{% endif %}" data-popup-slide="{{ forloop.counter0 }}" data-popup-key="workspace:{{ popup.workspace.slug }}" {% if not forloop.first %}hidden{% endif %}>
       <button aria-label="Cerrar promoción" class="promo-modal-close" data-popup-close type="button">×</button>
-      <div class="promo-modal-content">
+      <div class="promo-modal-content{% if not popup.imagen_url and not popup.anfitrion_foto_url %} promo-modal-content--text-only{% endif %}">
         <div class="promo-modal-copy">
-          <p class="promo-modal-kicker">{{ popup.insignia|default:popup.workspace.nombre }}</p>
+          {% if popup.insignia %}<p class="promo-modal-kicker">{{ popup.insignia }}</p>{% endif %}
           <h2{% if forloop.first %} id="promo-title"{% endif %}>{{ popup.titulo }}</h2>
-          <p class="promo-modal-description">{{ popup.resumen }}</p>
+          {% if popup.resumen %}<p class="promo-modal-description">{{ popup.resumen }}</p>{% endif %}
+          {% if popup.fecha_evento or popup.horarios %}
+            <div class="promo-modal-meta">
+              {% if popup.fecha_evento %}<p class="promo-modal-date"><time datetime="{{ popup.fecha_evento|date:'c' }}">{{ popup.fecha_evento|date:"j F Y, g:i a" }}</time></p>{% endif %}
+              {% if popup.horarios %}
+                <ul class="promo-modal-schedule">
+                  {% for horario in popup.horarios %}<li>{{ horario }}</li>{% endfor %}
+                </ul>
+              {% endif %}
+            </div>
+          {% endif %}
           <div class="promo-modal-actions">
-            <a class="submit-button promo-modal-primary" data-popup-return-key="workspace:{{ popup.workspace.slug }}" href="{% url 'registro_evento' popup.workspace.slug %}"><center> Reserva tu plaza </center></a>
+            <a class="submit-button promo-modal-primary" data-popup-primary data-popup-return-key="workspace:{{ popup.workspace.slug }}" href="{% url 'registro_evento' popup.workspace.slug %}">Reserva tu plaza</a>
             <button class="promo-modal-secondary" data-popup-close type="button">No gracias</button>
           </div>
         </div>
         {% if popup.imagen_url or popup.anfitrion_foto_url %}
           <div aria-label="Imagen del evento" class="promo-modal-visual">
-            <img alt="{{ popup.anfitrion_nombre|default:popup.titulo }}" class="promo-modal-visual-inner promo-modal-visual-image" src="{{ popup.imagen_url|default:popup.anfitrion_foto_url }}">
+            <img alt="{{ popup.anfitrion_nombre|default:popup.titulo }}" class="promo-modal-visual-inner promo-modal-visual-image" data-popup-image src="{{ popup.imagen_url|default:popup.anfitrion_foto_url }}">
           </div>
         {% endif %}
       </div>
+      {% if event_popups|length > 1 %}
+        <div class="promo-carousel-controls" data-popup-controls>
+          <button aria-label="Popup anterior" data-popup-previous type="button">←</button>
+          <span aria-live="polite" data-popup-count></span>
+          <button aria-label="Siguiente popup" data-popup-next type="button">→</button>
+          <div aria-label="Seleccionar popup" class="promo-carousel-indicators" data-popup-indicators></div>
+        </div>
+      {% endif %}
     </div>
   {% endfor %}
-  <div class="promo-carousel-controls">
-    <button aria-label="Popup anterior" data-popup-previous type="button">←</button>
-    <span aria-live="polite" data-popup-count></span>
-    <button aria-label="Siguiente popup" data-popup-next type="button">→</button>
-    <div aria-label="Seleccionar popup" class="promo-carousel-indicators" data-popup-indicators></div>
-  </div>
 </div>
 {% endif %}

@@ -2,7 +2,12 @@ from users.models import AdminPlataforma
 from workspaces.models import Membresia
 
 
-PRIVATE_PATH_PREFIXES = ("/workspaces/", "/plataforma/", "/w/")
+PRIVATE_PATH_PREFIXES = (
+    "/workspaces/",
+    "/plataforma/",
+    "/w/",
+    "/notificaciones/",
+)
 
 
 def private_navigation(request):
@@ -10,7 +15,7 @@ def private_navigation(request):
     if user is None or not request.path.startswith(PRIVATE_PATH_PREFIXES):
         return {}
 
-    return {
+    context = {
         "es_admin_plataforma": AdminPlataforma.objects.filter(
             usuario=user
         ).exists(),
@@ -21,3 +26,9 @@ def private_navigation(request):
             .order_by("workspace__nombre")
         ),
     }
+    from notifications.models import Notificacion
+
+    context["notificaciones_no_leidas"] = (
+        Notificacion.objects.de(user).filter(leida=False).count()
+    )
+    return context

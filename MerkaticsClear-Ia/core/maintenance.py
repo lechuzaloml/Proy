@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from contacts.models import LimiteEnviosIP
 from contacts.services import VENTANA_ENVIO
+from notifications.services import limpiar_notificaciones
 from users.models import IntentoAcceso
 from users.views import LOGIN_WINDOW
 
@@ -20,4 +21,5 @@ def limpiar_datos_temporales():
         "sesiones": sessions_deleted,
         "intentos_acceso": login_attempts_deleted,
         "limites_envio": submission_limits_deleted,
+        "notificaciones": limpiar_notificaciones(),
     }

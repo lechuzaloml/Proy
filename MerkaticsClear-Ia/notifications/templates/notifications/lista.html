@@ -1,0 +1,55 @@
+{% extends "users/base_private.html" %}
+{% block title %}Notificaciones · merkatics-ClearIa{% endblock %}
+{% block page_title %}Notificaciones{% endblock %}
+{% block page_help %}Consulta las actualizaciones de tus eventos y espacios.{% endblock %}
+{% block content %}
+<section class="private-card admin-card" aria-labelledby="notifications-title">
+  <div class="private-actions">
+    <h2 id="notifications-title">Tus notificaciones</h2>
+    {% if conteos_notificaciones.no_leidas %}
+      <form method="post" action="{% url 'marcar_todas_leidas' %}">
+        {% csrf_token %}
+        <input type="hidden" name="estado" value="{{ estado }}">
+        <button class="private-button-secondary" type="submit">Marcar todas como leídas</button>
+      </form>
+    {% endif %}
+  </div>
+  <nav aria-label="Filtrar notificaciones" class="notification-filters">
+    <a href="?estado=no_leidas"{% if estado == "no_leidas" %} aria-current="page"{% endif %}>No leídas ({{ conteos_notificaciones.no_leidas }})</a>
+    <a href="?estado=leidas"{% if estado == "leidas" %} aria-current="page"{% endif %}>Leídas ({{ conteos_notificaciones.leidas }})</a>
+    <a href="?estado=todas"{% if estado == "todas" %} aria-current="page"{% endif %}>Todas ({{ conteos_notificaciones.todas }})</a>
+  </nav>
+  {% if notificaciones.object_list %}
+    <ol class="notification-list">
+      {% for notificacion in notificaciones %}
+        <li class="notification-item{% if notificacion.leida %} is-read{% else %} is-unread{% endif %}">
+          <div class="notification-item__row">
+            <a href="{% url 'abrir_notificacion' notificacion.uid %}">
+              <span class="notification-item__state">{% if notificacion.leida %}Leída{% else %}No leída{% endif %}</span>
+              <strong>{{ notificacion.titulo }}</strong>
+              <span>{{ notificacion.mensaje }}</span>
+              <time datetime="{{ notificacion.creada|date:'c' }}">{{ notificacion.creada|date:"j F Y, g:i a" }}</time>
+            </a>
+            {% if notificacion.leida %}
+              <form action="{% url 'marcar_notificacion_no_leida' notificacion.uid %}" class="notification-item__action" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="estado" value="{{ estado }}">
+                <button class="private-button-secondary" type="submit">Marcar como no leída</button>
+              </form>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if notificaciones.has_other_pages %}
+      <nav class="notification-pagination" aria-label="Páginas de notificaciones">
+        {% if notificaciones.has_previous %}<a href="?estado={{ estado }}&amp;page={{ notificaciones.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ notificaciones.number }} de {{ notificaciones.paginator.num_pages }}</span>
+        {% if notificaciones.has_next %}<a href="?estado={{ estado }}&amp;page={{ notificaciones.next_page_number }}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="private-empty">{% if estado == "no_leidas" %}No tienes notificaciones sin leer.{% elif estado == "leidas" %}No tienes notificaciones leídas.{% else %}No tienes notificaciones todavía.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}

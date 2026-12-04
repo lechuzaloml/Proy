@@ -12,7 +12,7 @@ document.querySelectorAll("[data-platform-event-review]").forEach((card) => {
   }
 
   reason.addEventListener("input", () => {
-    if (reason.value.trim()) {
+    if (reason.value.trim().length >= 10) {
       clientError.hidden = true;
     }
   });
@@ -29,7 +29,7 @@ document.querySelectorAll("[data-platform-event-review]").forEach((card) => {
       event.preventDefault();
       return;
     }
-    if (!reason.value.trim()) {
+    if (reason.value.trim().length < 10) {
       event.preventDefault();
       clientError.hidden = false;
       reason.focus();

@@ -23,6 +23,7 @@ urlpatterns = [
         name="procesar_eventos_salida_cron",
     ),
     path("", include("integrations.urls")),
+    path("notificaciones/", include("notifications.urls")),
     path("diagnostico/", funnel_views.diagnostico_inicial, name="diagnostico_inicial"),
     path("planes/", subscription_views.planes, name="planes"),
     path("suscripcion/", subscription_views.suscripcion, name="suscripcion"),

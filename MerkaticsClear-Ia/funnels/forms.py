@@ -55,6 +55,12 @@ class PublicSubmissionForm(forms.Form):
 
 
 class PopupEventoForm(forms.ModelForm):
+    nota_para_revision = forms.CharField(
+        required=False,
+        max_length=300,
+        label="Nota para el revisor",
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 300}),
+    )
     cuestionario = forms.ModelChoiceField(
         queryset=Cuestionario.objects.sin_alcance().none(),
         required=False,
@@ -83,6 +89,7 @@ class PopupEventoForm(forms.ModelForm):
             "insignia",
             "resumen",
             "imagen_url",
+            "nota_para_revision",
             "fecha_evento",
             "horarios_texto",
             "anfitrion_nombre",
@@ -101,6 +108,7 @@ class PopupEventoForm(forms.ModelForm):
             "insignia": "Insignia",
             "resumen": "Resumen",
             "imagen_url": "Imagen (URL HTTPS)",
+            "nota_para_revision": "Nota para el revisor",
             "fecha_evento": "Fecha y hora del evento",
             "anfitrion_nombre": "Nombre del anfitrión",
             "anfitrion_foto_url": "Foto del anfitrión (URL HTTPS)",
@@ -199,14 +207,21 @@ class MotivoRechazoPopupForm(forms.Form):
     motivo = forms.CharField(
         label="Motivo del rechazo",
         strip=False,
+        max_length=500,
         widget=forms.Textarea(attrs={"rows": 5}),
     )
 
     def clean_motivo(self):
         motivo = self.cleaned_data["motivo"]
-        if not motivo.strip():
-            raise ValidationError("Escribe el motivo del rechazo.")
+        if len(motivo.strip()) < 10:
+            raise ValidationError(
+                "Escribe el motivo del rechazo. Debe tener al menos 10 caracteres."
+            )
         return motivo
+
+
+class AprobacionPopupForm(forms.Form):
+    pass
 
 
 class EventoRegistroForm(forms.Form):

@@ -392,6 +392,9 @@ def _contexto_consola_plataforma(
     *,
     rechazo_popup_uid=None,
     rechazo_form=None,
+    moderacion_popup_uid=None,
+    moderacion_form=None,
+    moderacion_action=None,
 ):
     workspaces = []
     for workspace in Workspace.objects.order_by("nombre"):
@@ -483,6 +486,9 @@ def _contexto_consola_plataforma(
         "nav_active": "plataforma",
         "rechazo_popup_uid": rechazo_popup_uid,
         "rechazo_form": rechazo_form,
+        "moderacion_popup_uid": moderacion_popup_uid,
+        "moderacion_form": moderacion_form,
+        "moderacion_action": moderacion_action,
     }
 
 

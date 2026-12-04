@@ -11,12 +11,33 @@
     });
   });
 
+  document.querySelectorAll("[data-popup-image]").forEach((image) => {
+    const removeFailedImage = () => {
+      const visual = image.closest(".promo-modal-visual");
+      if (visual) {
+        const content = visual.closest(".promo-modal-content");
+        const slide = visual.closest("[data-popup-slide]");
+        visual.remove();
+        if (content) content.classList.add("promo-modal-content--text-only");
+        if (slide) {
+          slide.classList.remove("promo-modal--con-imagen");
+          slide.classList.add("promo-modal--solo-texto");
+        }
+        return;
+      }
+      const avatar = image.closest(".registro-evento__host-avatar");
+      if (avatar) avatar.remove();
+      else image.remove();
+    };
+    image.addEventListener("error", removeFailedImage, { once: true });
+    if (image.complete && image.naturalWidth === 0) removeFailedImage();
+  });
+
   const carousel = document.querySelector("[data-popup-carousel]");
   if (!carousel) return;
 
   const slides = [...carousel.querySelectorAll("[data-popup-slide]")];
-  const count = carousel.querySelector("[data-popup-count]");
-  const indicators = carousel.querySelector("[data-popup-indicators]");
+  const controlGroups = [...carousel.querySelectorAll("[data-popup-controls]")];
   const closeButtons = carousel.querySelectorAll("[data-popup-close]");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let returnPopupKey = null;
@@ -44,12 +65,22 @@
       if (!activeTitle.id) activeTitle.id = `popup-title-${activeIndex}`;
       carousel.setAttribute("aria-labelledby", activeTitle.id);
     }
-    count.textContent = `${activeIndex + 1} / ${slides.length}`;
-    [...indicators.children].forEach((button, buttonIndex) => {
-      button.setAttribute("aria-current", buttonIndex === activeIndex ? "true" : "false");
+    controlGroups.forEach((group) => {
+      const count = group.querySelector("[data-popup-count]");
+      if (count) count.textContent = `${activeIndex + 1} / ${slides.length}`;
+      [...group.querySelector("[data-popup-indicators]").children].forEach(
+        (button, buttonIndex) => {
+          button.setAttribute(
+            "aria-current",
+            buttonIndex === activeIndex ? "true" : "false",
+          );
+        },
+      );
     });
     if (moveFocus) {
-      const firstAction = slides[activeIndex].querySelector("a, button");
+      const firstAction = slides[activeIndex].querySelector(
+        "[data-popup-primary], button",
+      );
       if (firstAction) firstAction.focus();
     }
   }
@@ -98,19 +129,24 @@
     }
   }
 
-  slides.forEach((_slide, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute("aria-label", `Mostrar popup ${index + 1}`);
-    button.addEventListener("click", () => showSlide(index, true));
-    indicators.append(button);
-  });
-  carousel.querySelector("[data-popup-previous]").addEventListener("click", () => {
-    showSlide(activeIndex - 1, true);
-  });
-  carousel.querySelector("[data-popup-next]").addEventListener("click", () => {
-    showSlide(activeIndex + 1, true);
-  });
+  if (slides.length > 1) {
+    controlGroups.forEach((group) => {
+      const indicators = group.querySelector("[data-popup-indicators]");
+      slides.forEach((_slide, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", `Mostrar popup ${index + 1}`);
+        button.addEventListener("click", () => showSlide(index, true));
+        indicators.append(button);
+      });
+      group.querySelector("[data-popup-previous]").addEventListener("click", () => {
+        showSlide(activeIndex - 1, true);
+      });
+      group.querySelector("[data-popup-next]").addEventListener("click", () => {
+        showSlide(activeIndex + 1, true);
+      });
+    });
+  }
   closeButtons.forEach((button) => button.addEventListener("click", close));
   carousel.querySelectorAll("[data-popup-return-key]").forEach((link) => {
     link.addEventListener("click", () => {
@@ -137,7 +173,14 @@
   }
   showSlide(restoredIndex < 0 ? 0 : restoredIndex, false);
   const open = () => {
-    previouslyFocused = document.activeElement;
+    const activeElement = document.activeElement;
+    previouslyFocused =
+      activeElement instanceof HTMLElement &&
+      activeElement !== document.body &&
+      activeElement !== document.documentElement &&
+      !carousel.contains(activeElement)
+        ? activeElement
+        : document.querySelector("[data-popup-reset]");
     previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     carousel.hidden = false;

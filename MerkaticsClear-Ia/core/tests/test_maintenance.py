@@ -45,7 +45,12 @@ class MaintenanceCronTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            {"sesiones": 1, "intentos_acceso": 1, "limites_envio": 1},
+            {
+                "sesiones": 1,
+                "intentos_acceso": 1,
+                "limites_envio": 1,
+                "notificaciones": 0,
+            },
         )
         self.assertFalse(Session.objects.filter(session_key="expired-session-key").exists())
         self.assertFalse(IntentoAcceso.objects.filter(pk=self.expired_login_attempt.pk).exists())

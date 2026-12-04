@@ -17,6 +17,19 @@
       <span>merkatics-ClearIa</span>
     </a>
     <a class="private-home-link" href="{% url 'inicio' %}">Inicio</a>
+    {% if notificaciones_no_leidas != None %}
+      <a
+        aria-label="Notificaciones, {{ notificaciones_no_leidas }} sin leer"
+        class="private-notification-link"
+        href="{% url 'lista_notificaciones' %}"
+      >
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+        </svg>
+        <span>Notificaciones</span>
+        <span aria-atomic="true" aria-live="polite" class="private-notification-count">{% if notificaciones_no_leidas > 9 %}9+{% elif notificaciones_no_leidas %}{{ notificaciones_no_leidas }}{% else %}0{% endif %}</span>
+      </a>
+    {% endif %}
     <div class="private-space-switcher">
       <span class="private-meta-label">Espacio activo</span>
       {% if membresia %}
